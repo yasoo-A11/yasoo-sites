@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FoArsealmTlBAaMC1ilmJ7yzrlON1zA1C7yD/77DDx8=' 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-CR9eT80tGSXPxVm7NHF+wSy26RSA1zcLYhwVV8XR6d8=' 'sha256-ftw+9mTthHgpXqLrBaqcfNY3qs12X66BaxmaiB5j++U=' 'sha256-JtnkSd4G5j1JG+INk2Na9tuFofJsE2l06MASSJbMiUg='; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types ops">
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mNPGhtb0vRwBS+88bEq8clF4y7SOlyks0WSQvMIPIEw=' 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-CR9eT80tGSXPxVm7NHF+wSy26RSA1zcLYhwVV8XR6d8=' 'sha256-ftw+9mTthHgpXqLrBaqcfNY3qs12X66BaxmaiB5j++U=' 'sha256-JtnkSd4G5j1JG+INk2Na9tuFofJsE2l06MASSJbMiUg='; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types ops">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>دخول</title>
 <style>:root{color-scheme:light dark;--g:light-dark(#e9f3f0,#14201d);--c:light-dark(#fff,#1f2d29);--i:light-dark(#16211e,#eef5f2);--s:light-dark(#50625c,#a9bbb5);--t:#1f8a74}*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--g);color:var(--i);font:16px/1.6 system-ui,sans-serif}
@@ -25,13 +25,16 @@ button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:12px;
     const n = new DataView(p.buffer).getUint32(0);
     return JSON.parse(dec.decode(await new Response(new Blob([p.slice(4, 4 + n)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
   };
+  // Data leaves the screen before the reload, which can hang on a slow network. Only the first call counts.
+  let shut = false; const lock = () => { if (shut) return; shut = true; document.body.textContent = 'الصفحة اتقفلت. لحظة…'; location.reload(); };
   const guard = () => {
-    let last = Date.now(); const lock = () => location.reload(), seen = () => { last = Date.now(); };
+    // A touch renews the time only if it has not run out already (a laptop that slept runs no timers).
+    let last = Date.now(); const check = () => { if (Date.now() - last <= IDLE) return true; lock(); return false; }, seen = () => { if (check()) last = Date.now(); };
     ['pointerdown', 'keydown', 'scroll', 'pointermove'].forEach((e) => addEventListener(e, seen, {passive: true, capture: true}));
-    const check = () => { if (Date.now() - last > IDLE) lock(); }; setInterval(check, 15e3); document.addEventListener('visibilitychange', check);
+    setInterval(check, 15e3); document.addEventListener('visibilitychange', check);
     const b = document.createElement('button'); b.id = 'lock'; b.type = 'button'; b.textContent = 'اقفل'; b.onclick = lock; document.body.append(b);
   };
-  addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) lock(); });
   $('f').addEventListener('submit', async (e) => {
     e.preventDefault(); btn.disabled = true; say('لحظة…'); let pk;
     try {

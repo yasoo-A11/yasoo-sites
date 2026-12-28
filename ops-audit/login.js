@@ -14,13 +14,16 @@
     const n = new DataView(p.buffer).getUint32(0);
     return JSON.parse(dec.decode(await new Response(new Blob([p.slice(4, 4 + n)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
   };
+  // Data leaves the screen before the reload, which can hang on a slow network. Only the first call counts.
+  let shut = false; const lock = () => { if (shut) return; shut = true; document.body.textContent = 'الصفحة اتقفلت. لحظة…'; location.reload(); };
   const guard = () => {
-    let last = Date.now(); const lock = () => location.reload(), seen = () => { last = Date.now(); };
+    // A touch renews the time only if it has not run out already (a laptop that slept runs no timers).
+    let last = Date.now(); const check = () => { if (Date.now() - last <= IDLE) return true; lock(); return false; }, seen = () => { if (check()) last = Date.now(); };
     ['pointerdown', 'keydown', 'scroll', 'pointermove'].forEach((e) => addEventListener(e, seen, {passive: true, capture: true}));
-    const check = () => { if (Date.now() - last > IDLE) lock(); }; setInterval(check, 15e3); document.addEventListener('visibilitychange', check);
+    setInterval(check, 15e3); document.addEventListener('visibilitychange', check);
     const b = document.createElement('button'); b.id = 'lock'; b.type = 'button'; b.textContent = 'اقفل'; b.onclick = lock; document.body.append(b);
   };
-  addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) lock(); });
   $('f').addEventListener('submit', async (e) => {
     e.preventDefault(); btn.disabled = true; say('لحظة…'); let pk;
     try {
