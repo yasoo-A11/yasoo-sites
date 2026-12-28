@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FoArsealmTlBAaMC1ilmJ7yzrlON1zA1C7yD/77DDx8=' 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-CR9eT80tGSXPxVm7NHF+wSy26RSA1zcLYhwVV8XR6d8=' 'sha256-ftw+9mTthHgpXqLrBaqcfNY3qs12X66BaxmaiB5j++U=' 'sha256-JtnkSd4G5j1JG+INk2Na9tuFofJsE2l06MASSJbMiUg='; style-src 'unsafe-inline'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types ops">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>دخول</title>
+<style>:root{color-scheme:light dark;--g:light-dark(#e9f3f0,#14201d);--c:light-dark(#fff,#1f2d29);--i:light-dark(#16211e,#eef5f2);--s:light-dark(#50625c,#a9bbb5);--t:#1f8a74}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--g);color:var(--i);font:16px/1.6 system-ui,sans-serif}
+form{width:min(92vw,400px);display:grid;gap:16px;background:var(--c);padding:32px 28px;border-radius:22px}h1{font-size:26px;line-height:1.2;margin:0}label{display:grid;gap:6px;font-size:15px;color:var(--s)}
+input{font:inherit;min-height:50px;border-radius:12px;border:1px solid light-dark(#b7c8c2,#40544d);background:var(--g);color:var(--i);padding:0 14px;width:100%}#p{direction:ltr}
+button{font:inherit;font-weight:700;min-height:50px;border:0;border-radius:12px;background:#176b5a;color:#fff;cursor:pointer}button:disabled{opacity:.6}:focus-visible{outline:3px solid var(--t);outline-offset:2px}
+#m{min-height:1.6em;font-size:15px;color:var(--s)}#m.e{color:light-dark(#b3261e,#ff8a7e)}</style></head><body>
+<form id="f"><h1>دخول</h1><label>اسم المستخدم<input id="u" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label>كلمة السر<input id="p" type="password" autocomplete="current-password" required></label><button id="b">ادخل</button><div id="m" role="alert"></div></form>
+<script>(() => {
+  const KEYS = {"78d6194b442a1b37": {"s": "xvLFvHSDl+ytezxQ4VqiknNKx2ZSjiUuFjScA/dX8Go=", "i": "DlAroPMjy1cVOqSn", "k": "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"}}, ROUNDS = 1000000, IDLE = 10 * 60e3;
+  const $ = (id) => document.getElementById(id), msg = $('m'), btn = $('b');
+  if (window.top !== window.self) { $('f').remove(); document.body.textContent = 'الصفحة دي مش بتفتح جوه موقع تاني.'; return; }
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), enc = new TextEncoder(), dec = new TextDecoder(), S = crypto.subtle;
+  const policy = window.trustedTypes ? trustedTypes.createPolicy('ops', {createHTML: (x) => x, createScript: (x) => x}) : {createHTML: (x) => x, createScript: (x) => x};
+  let bad = 0;
+  const say = (t, err) => { msg.className = err ? 'e' : ''; msg.textContent = t; };
+  const open = async (pk, url) => {
+    const r = await fetch(url, {cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer'}); if (!r.ok) throw new Error(url);
+    const b = new Uint8Array(await r.arrayBuffer()), name = enc.encode(url);
+    const k = await S.importKey('raw', await S.decrypt({name: 'RSA-OAEP'}, pk, b.slice(0, 512)), 'AES-GCM', false, ['decrypt']);
+    const p = new Uint8Array(await S.decrypt({name: 'AES-GCM', iv: b.slice(512, 524), additionalData: name}, k, b.slice(524)));
+    const n = new DataView(p.buffer).getUint32(0);
+    return JSON.parse(dec.decode(await new Response(new Blob([p.slice(4, 4 + n)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+  };
+  const guard = () => {
+    let last = Date.now(); const lock = () => location.reload(), seen = () => { last = Date.now(); };
+    ['pointerdown', 'keydown', 'scroll', 'pointermove'].forEach((e) => addEventListener(e, seen, {passive: true, capture: true}));
+    const check = () => { if (Date.now() - last > IDLE) lock(); }; setInterval(check, 15e3); document.addEventListener('visibilitychange', check);
+    const b = document.createElement('button'); b.id = 'lock'; b.type = 'button'; b.textContent = 'اقفل'; b.onclick = lock; document.body.append(b);
+  };
+  addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  $('f').addEventListener('submit', async (e) => {
+    e.preventDefault(); btn.disabled = true; say('لحظة…'); let pk;
+    try {
+      const u = $('u').value.trim().toLowerCase(), pass = $('p').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); $('p').value = '';
+      const id = [...new Uint8Array(await S.digest('SHA-256', enc.encode('ops-audit:' + u)))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16), w = KEYS[id] || Object.values(KEYS)[0];
+      const base = await S.importKey('raw', enc.encode(u + ':' + pass), 'PBKDF2', false, ['deriveKey']);
+      const k = await S.deriveKey({name: 'PBKDF2', salt: b64(w.s), iterations: ROUNDS, hash: 'SHA-512'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+      pk = await S.importKey('pkcs8', await S.decrypt({name: 'AES-GCM', iv: b64(w.i)}, k, b64(w.k)), {name: 'RSA-OAEP', hash: 'SHA-256'}, false, ['decrypt']);
+    } catch (x) {
+      bad += 1; const s = Math.min(300, 2 ** bad); say('اسم المستخدم أو كلمة السر غلط. استنى ' + s + ' ثانية.', 1); setTimeout(() => { btn.disabled = false; say(''); }, s * 1e3); return;
+    }
+    try {
+      say('بحمّل البيانات…'); const [app, data] = await Promise.all([open(pk, 'app.enc'), open(pk, 'data.enc')]); pk = null;
+      document.head.querySelectorAll('style').forEach((x) => x.remove());
+      app.css.forEach((c) => { const s = document.createElement('style'); s.textContent = c; document.head.append(s); });
+      document.body.className = 'app'; document.body.innerHTML = policy.createHTML('<div id="dash-root">' + app.html + '</div>'); window.DATA = data;
+      app.js.forEach((c) => { const s = document.createElement('script'); s.textContent = policy.createScript(c); document.body.append(s); }); guard();
+    } catch (x) { console.error(x); say('الدخول صح، بس البيانات ماتحملتش. جرّب تاني بعد شوية.', 1); btn.disabled = false; }
+  });
+})();
+</script></body></html>

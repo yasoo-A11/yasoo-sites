@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""scan.py REPO SRC [BASELINE.json]   Daily self-check of ops-audit. Exit 1 on any FAIL.
+scan.py --baseline REPO   prints the hashes to keep OUTSIDE this repo, so a tampered repo cannot vouch for itself."""
+import base64, csv, hashlib, json, math, os, re, subprocess, sys
+CODE = ['pub.pem', 'keys.json', 'login.js', 'login.html', 'runtime.js', 'tokens.css', 'build.py', 'newkeys.py', 'scan.py', 'd3.min.js']
+OUT = ['index.html', 'app.enc', 'data.enc']; bad = []
+h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
+def ok(c, t): print('PASS' if c else 'FAIL', t); c or bad.append(t)
+def git(r, *a): return subprocess.run(['git', '-C', r, *a], capture_output=True, text=True, check=True).stdout
+def base(r): return {'head': git(r, 'rev-parse', 'HEAD').strip(), 'files': {f: h(f'{r}/ops-audit/{f}') for f in CODE}}
+def main(repo, src, bl=None):
+    d = f'{repo}/ops-audit'; rd = lambda f: open(f'{d}/{f}', encoding='utf8').read()
+    names = sorted(os.path.relpath(os.path.join(a, f), d) for a, _, fs in os.walk(d) for f in fs if '__pycache__' not in a)
+    ok(names == sorted(CODE + OUT), f'only expected files in ops-audit {sorted(set(names) ^ set(CODE + OUT))}')
+    if bl:
+        b = json.load(open(bl)); ch = [f for f in CODE if b['files'].get(f) != h(f'{d}/{f}')]; ok(not ch, f'code and keys equal the baseline kept outside the repo {ch}')
+    for f in ('app.enc', 'data.enc'):
+        x = open(f'{d}/{f}', 'rb').read(); n = len(x); e = -sum(c / n * math.log2(c / n) for c in (x.count(i) for i in range(256)) if c)
+        ok(e > 7.99 and (n - 512 - 12 - 16) % (256 * 1024) == 0, f'{f} is sealed and padded (entropy {e:.4f})')
+    html, js = rd('index.html'), re.findall(r'<script>(.*?)</script>', rd('index.html'), re.S)
+    csp = re.search(r'Content-Security-Policy" content="([^"]*)"', html); csp = csp.group(1) if csp else ''
+    want = rd('login.js').replace('/*KEYS*/{}', json.dumps(json.loads(rd('keys.json')))).replace('/*ROUNDS*/1', re.search(r'ROUNDS = ([\d_]+)', rd('build.py')).group(1).replace('_', ''))
+    ok(js == [want], 'login page runs exactly login.js'); ok(html == rd('login.html').replace('{{CSP}}', csp).replace('{{JS}}', want), 'login page equals its template')
+    ok("'sha256-" + base64.b64encode(hashlib.sha256(want.encode()).digest()).decode() + "'" in csp, 'CSP allows the login script by hash')
+    sc = re.search(r'script-src ([^;]*)', csp); ok(bool(sc) and all(x.startswith("'sha256-") for x in sc.group(1).split()), 'CSP scripts are hashes only')
+    ok(all(x in csp for x in ("default-src 'none'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'", "require-trusted-types-for 'script'")), 'CSP strict directives')
+    ok(int(re.search(r'ROUNDS = ([\d_]+)', rd('build.py')).group(1).replace('_', '')) >= 1_000_000, 'password rounds'); ok(not re.search(r'https?://', html), 'login page names no outside address')
+    page = open(f'{src}/page.html', encoding='utf8').read()
+    ok(not re.search(r'innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|javascript:|localStorage|sessionStorage|document\.cookie', page), 'app has no risky sinks or browser storage')
+    hosts = set(re.findall(r'https?://([\w.-]+)', page)) - {'www.w3.org'}; ok(hosts <= {'app.fawaterk.com', 'mdm.iometer.live', 'portal.primeegy.com'}, f'app links go to known hosts {sorted(hosts)}')
+    ok(page.count("'_blank'") <= page.count('noopener noreferrer'), 'new tabs are isolated')
+    words = set()
+    for f in ('amgad', 'fawaterk'):
+        for r in csv.DictReader(open(f'{src}/{f}.csv', encoding='utf8', newline='')): words |= {str(r.get(k) or '').strip() for k in ('customer', 'meter', 'unit', 'txn', 'portal_ref')}
+    words = {w for w in words if len(w) >= 7}; tracked = git(repo, '-c', 'core.quotepath=off', 'ls-files', '-co', '--exclude-standard').splitlines(); leaks, secret, types = [], [], []
+    for f in tracked:
+        p = f'{repo}/{f}'
+        if not os.path.isfile(p): continue
+        if re.search(r'\.(csv|xlsx?|pdf|docx?|jpe?g|png|sql|env|key|p12|pfx|zip)$', f, re.I): types.append(f)
+        t = open(p, 'rb').read().decode('utf8', 'ignore')
+        if re.search(r'-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]|\bgh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{30,}', t): secret.append(f)
+        if f.startswith('ops-audit/') and any(w in t for w in words): leaks.append(f)
+    ok(not leaks, f'no client, meter or receipt text in clear ({len(words)} values) {leaks}'); ok(not secret, f'no secrets in the whole repo {secret}'); ok(not types, f'no raw data or image files in the whole repo {types}')
+    ok(not [l for l in git(repo, 'status', '--porcelain').splitlines() if l[:2].strip() == 'D'], 'nothing deleted in the working copy')
+    print('RESULT', 'FAIL' if bad else 'OK', len(bad)); return bool(bad)
+if __name__ == '__main__':
+    if sys.argv[1] == '--baseline': print(json.dumps(base(sys.argv[2]))); sys.exit()
+    sys.exit(main(*sys.argv[1:4]))
