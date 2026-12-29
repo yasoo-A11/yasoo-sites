@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """scan.py REPO SRC [BASELINE.json]   Daily self-check of ops-audit. Exit 1 on any FAIL.
-scan.py --baseline REPO   prints the hashes to keep OUTSIDE this repo, so a tampered repo cannot vouch for itself."""
+scan.py --baseline REPO   prints the hashes to keep OUTSIDE this repo, so a tampered repo cannot vouch for itself.
+With a baseline, run it BEFORE committing: any commit in ops-audit after the baseline commit is a FAIL."""
 import base64, csv, hashlib, json, math, os, re, subprocess, sys
 CODE = ['pub.pem', 'keys.json', 'login.js', 'login.html', 'runtime.js', 'tokens.css', 'build.py', 'newkeys.py', 'scan.py', 'd3.min.js']
 OUT = ['index.html', 'app.enc', 'data.enc']; bad = []
@@ -14,6 +15,10 @@ def main(repo, src, bl=None):
     ok(names == sorted(CODE + OUT), f'only expected files in ops-audit {sorted(set(names) ^ set(CODE + OUT))}')
     if bl:
         b = json.load(open(bl)); ch = [f for f in CODE if b['files'].get(f) != h(f'{d}/{f}')]; ok(not ch, f'code and keys equal the baseline kept outside the repo {ch}')
+        # pub.pem is public, so whoever can push can seal a foreign app.enc or data.enc. Only the baseline commit vouches for the published files.
+        q = lambda *a: subprocess.run(['git', '-C', repo, *a, '--', 'ops-audit'], capture_output=True, text=True)
+        new, same = q('log', '--full-history', '--format=%h', b['head'] + '..HEAD'), q('diff', '--quiet', b['head'], 'HEAD')
+        ok(new.returncode == same.returncode == 0 and not new.stdout, f'published files are the ones in the baseline commit {new.stdout.split()}')
     for f in ('app.enc', 'data.enc'):
         x = open(f'{d}/{f}', 'rb').read(); n = len(x); e = -sum(c / n * math.log2(c / n) for c in (x.count(i) for i in range(256)) if c)
         ok(e > 7.99 and (n - 512 - 12 - 16) % (256 * 1024) == 0, f'{f} is sealed and padded (entropy {e:.4f})')
