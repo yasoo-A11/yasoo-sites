@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Builds the encrypted page. Only ciphertext, the public key and password-wrapped keys are written here.
 build.py SRC OUT   SRC: page.html font.css and *.csv   OUT: folder that holds pub.pem and keys.json"""
-import base64, csv, gzip, hashlib, json, os, re, sys
+import sys
+if not getattr(sys.flags, 'safe_path', False): del sys.path[0]  # nothing beside this script is trusted yet: a planted json.py must not load as json
+import base64, csv, gzip, hashlib, json, os, re
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM

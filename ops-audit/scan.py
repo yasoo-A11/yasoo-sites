@@ -2,7 +2,9 @@
 """scan.py REPO SRC [BASELINE.json]   Daily self-check of ops-audit. Exit 1 on any FAIL.
 scan.py --baseline REPO   prints the hashes to keep OUTSIDE this repo, so a tampered repo cannot vouch for itself.
 With a baseline, run it BEFORE committing: any commit in ops-audit after the baseline commit is a FAIL."""
-import base64, csv, hashlib, json, math, os, re, subprocess, sys
+import sys
+if not getattr(sys.flags, 'safe_path', False): del sys.path[0]  # nothing beside this script is trusted yet: a planted json.py must not load as json
+import base64, csv, hashlib, json, math, os, re, subprocess
 CODE = ['pub.pem', 'keys.json', 'login.js', 'login.html', 'runtime.js', 'tokens.css', 'build.py', 'newkeys.py', 'scan.py', 'd3.min.js']
 OUT = ['index.html', 'app.enc', 'data.enc']; bad = []
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
