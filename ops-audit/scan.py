@@ -1,16 +1,37 @@
 #!/usr/bin/env python3
 """scan.py REPO SRC [BASELINE.json]   Daily self-check of ops-audit. Exit 1 on any FAIL.
 scan.py --baseline REPO   prints the hashes to keep OUTSIDE this repo, so a tampered repo cannot vouch for itself.
+scan.py --live REPO   does the published link serve HEAD? The run with a baseline asks this too. After a push, give Pages 2 minutes.
 With a baseline, run it BEFORE committing: any commit in ops-audit after the baseline commit is a FAIL."""
 import sys
 if not getattr(sys.flags, 'safe_path', False): del sys.path[0]  # nothing beside this script is trusted yet: a planted json.py must not load as json
-import base64, csv, hashlib, json, math, os, re, subprocess
+import base64, csv, hashlib, http.client, json, math, os, re, subprocess, time, urllib.error, urllib.request
 CODE = ['pub.pem', 'keys.json', 'login.js', 'login.html', 'runtime.js', 'tokens.css', 'build.py', 'newkeys.py', 'scan.py', 'd3.min.js']
-OUT = ['index.html', 'app.enc', 'data.enc']; bad = []
+OUT = ['index.html', 'app.enc', 'data.enc']; bad, skip = [], []; LIVE = 'https://yasoo-a11.github.io/yasoo-sites/ops-audit'
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 def ok(c, t): print('PASS' if c else 'FAIL', t); c or bad.append(t)
 def git(r, *a): return subprocess.run(['git', '-C', r, *a], capture_output=True, text=True, check=True).stdout
 def base(r): return {'head': git(r, 'rev-parse', 'HEAD').strip(), 'files': {f: h(f'{r}/ops-audit/{f}') for f in CODE}}
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None  # a redirect is an answer to judge, not a place to go
+def get(u):
+    v = '?' + os.urandom(6).hex()  # past the CDN cache
+    for i in range(3):
+        try:
+            with urllib.request.build_opener(Stay).open(u + v, timeout=30) as r: return hashlib.sha256(r.read()).hexdigest()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429: return f"{e.code} {(e.headers.get('Location') or '').replace(v, '')}"
+            err = e
+        except (OSError, http.client.HTTPException) as e: err = e
+        time.sleep(3)
+    raise ConnectionError(err)
+def live(repo):
+    # A clean repo does not prove a clean link: another Pages source, a custom domain or an ops-audit.html beside the folder can serve a foreign login page.
+    head = lambda f: hashlib.sha256(subprocess.run(['git', '-C', repo, 'show', f'HEAD:ops-audit/{f}'], capture_output=True, check=True).stdout).hexdigest()
+    want = {'': f'301 {LIVE}/', '/': head('index.html'), '/app.enc': head('app.enc'), '/data.enc': head('data.enc')}
+    try: off = [LIVE + p for p, w in want.items() if get(LIVE + p) != w]
+    except ConnectionError as e: skip.append('(the link was NOT checked)'); print('SKIP the published link did not answer:', e); return False
+    ok(not off, f'the published link serves the files in HEAD {off}'); return not off
 def main(repo, src, bl=None):
     d = f'{repo}/ops-audit'; rd = lambda f: open(f'{d}/{f}', encoding='utf8').read()
     names = sorted(os.path.relpath(os.path.join(a, f), d) for a, _, fs in os.walk(d) for f in fs if '__pycache__' not in a)
@@ -20,7 +41,7 @@ def main(repo, src, bl=None):
         # pub.pem is public, so whoever can push can seal a foreign app.enc or data.enc. Only the baseline commit vouches for the published files.
         q = lambda *a: subprocess.run(['git', '-C', repo, *a, '--', 'ops-audit'], capture_output=True, text=True)
         new, same = q('log', '--full-history', '--format=%h', b['head'] + '..HEAD'), q('diff', '--quiet', b['head'], 'HEAD')
-        ok(new.returncode == same.returncode == 0 and not new.stdout, f'published files are the ones in the baseline commit {new.stdout.split()}')
+        ok(new.returncode == same.returncode == 0 and not new.stdout, f'published files are the ones in the baseline commit {new.stdout.split()}'); live(repo)
     for f in ('app.enc', 'data.enc'):
         x = open(f'{d}/{f}', 'rb').read(); n = len(x); e = -sum(c / n * math.log2(c / n) for c in (x.count(i) for i in range(256)) if c)
         ok(e > 7.99 and (n - 512 - 12 - 16) % (256 * 1024) == 0, f'{f} is sealed and padded (entropy {e:.4f})')
@@ -49,7 +70,8 @@ def main(repo, src, bl=None):
         if f.startswith('ops-audit/') and any(w in t for w in words): leaks.append(f)
     ok(not leaks, f'no client, meter or receipt text in clear ({len(words)} values) {leaks}'); ok(not secret, f'no secrets in the whole repo {secret}'); ok(not types, f'no raw data or image files in the whole repo {types}')
     ok(not [l for l in git(repo, 'status', '--porcelain').splitlines() if l[:2].strip() == 'D'], 'nothing deleted in the working copy')
-    print('RESULT', 'FAIL' if bad else 'OK', len(bad)); return bool(bad)
+    print('RESULT', 'FAIL' if bad else 'OK', len(bad), *skip); return bool(bad)
 if __name__ == '__main__':
     if sys.argv[1] == '--baseline': print(json.dumps(base(sys.argv[2]))); sys.exit()
+    if sys.argv[1] == '--live': sys.exit(not live(sys.argv[2]))
     sys.exit(main(*sys.argv[1:4]))
