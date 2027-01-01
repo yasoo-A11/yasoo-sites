@@ -1,5 +1,5 @@
 (() => {
-  const KEYS = /*KEYS*/{}, ROUNDS = /*ROUNDS*/1, IDLE = 10 * 60e3;
+  const KEYS = /*KEYS*/{}, ROUNDS = /*ROUNDS*/1, IDLE = 10 * 60e3, LONGEST = 8 * 3600e3;
   const $ = (id) => document.getElementById(id), msg = $('m'), btn = $('b');
   if (window.top !== window.self) { $('f').remove(); document.body.textContent = 'الصفحة دي مش بتفتح جوه موقع تاني.'; return; }
   const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), enc = new TextEncoder(), dec = new TextDecoder(), S = crypto.subtle;
@@ -15,13 +15,15 @@
     return JSON.parse(dec.decode(await new Response(new Blob([p.slice(4, 4 + n)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
   };
   // Data leaves the screen before the reload, which can hang on a slow network. Only the first call counts.
-  let shut = false; const lock = () => { if (shut) return; shut = true; document.body.textContent = 'الصفحة اتقفلت. لحظة…'; location.reload(); };
+  let shut = false; const lock = () => { if (shut) return; shut = true; delete window.dash; document.body.textContent = 'الصفحة اتقفلت. لحظة…'; location.reload(); };
   const guard = () => {
-    // A touch renews the time only if it has not run out already (a laptop that slept runs no timers).
-    let last = Date.now(); const check = () => { if (Date.now() - last <= IDLE) return true; lock(); return false; }, seen = () => { if (check()) last = Date.now(); };
+    // A touch renews the time only if it has not run out already (a laptop that slept runs no timers). No touch renews LONGEST.
+    const born = Date.now(); let last = born; const check = () => { const now = Date.now(); if (now - last <= IDLE && now - born <= LONGEST) return true; lock(); return false; }, seen = () => { if (check()) last = Date.now(); };
     ['pointerdown', 'keydown', 'scroll', 'pointermove'].forEach((e) => addEventListener(e, seen, {passive: true, capture: true}));
     setInterval(check, 15e3); document.addEventListener('visibilitychange', check);
-    const b = document.createElement('button'); b.id = 'lock'; b.type = 'button'; b.textContent = 'اقفل'; b.onclick = lock; document.body.append(b);
+    // The button locks every open tab of this page. Running out of time locks one tab only, or a forgotten tab would shut the one in use.
+    const tabs = new BroadcastChannel('ops-audit'); tabs.onmessage = lock;
+    const b = document.createElement('button'); b.id = 'lock'; b.type = 'button'; b.textContent = 'اقفل'; b.onclick = () => { tabs.postMessage('lock'); lock(); }; return b;
   };
   addEventListener('pageshow', (e) => { if (e.persisted) lock(); });
   $('f').addEventListener('submit', async (e) => {
@@ -35,12 +37,17 @@
     } catch (x) {
       bad += 1; const s = Math.min(300, 2 ** bad); say('اسم المستخدم أو كلمة السر غلط. استنى ' + s + ' ثانية.', 1); setTimeout(() => { btn.disabled = false; say(''); }, s * 1e3); return;
     }
+    let shown = false;
     try {
       say('بحمّل البيانات…'); const [app, data] = await Promise.all([open(pk, 'app.enc'), open(pk, 'data.enc')]); pk = null;
+      const b = guard(); shown = true;  // the lock runs before any of the data reaches the screen
       document.head.querySelectorAll('style').forEach((x) => x.remove());
       app.css.forEach((c) => { const s = document.createElement('style'); s.textContent = c; document.head.append(s); });
       document.body.className = 'app'; document.body.innerHTML = policy.createHTML('<div id="dash-root">' + app.html + '</div>'); window.DATA = data;
-      app.js.forEach((c) => { const s = document.createElement('script'); s.textContent = policy.createScript(c); document.body.append(s); }); guard();
-    } catch (x) { console.error(x); say('الدخول صح، بس البيانات ماتحملتش. جرّب تاني بعد شوية.', 1); btn.disabled = false; }
+      app.js.forEach((c) => { const s = document.createElement('script'); s.textContent = policy.createScript(c); document.body.append(s); }); document.body.append(b);
+    } catch (x) {
+      console.error(x); if (shown) { delete window.DATA; delete window.dash; document.body.textContent = 'الدخول صح، بس الصفحة ماكملتش. حدّثها وادخل تاني.'; return; }
+      say('الدخول صح، بس البيانات ماتحملتش. جرّب تاني بعد شوية.', 1); btn.disabled = false;
+    }
   });
 })();
