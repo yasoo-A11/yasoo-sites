@@ -2,12 +2,13 @@
 """scan.py REPO SRC [BASELINE.json]   Daily self-check of ops-audit. Exit 1 on any FAIL.
 scan.py --baseline REPO   prints the hashes to keep OUTSIDE this repo, so a tampered repo cannot vouch for itself.
 scan.py --live REPO   does the published link serve HEAD? The run with a baseline asks this too. After a push, give Pages 2 minutes.
-With a baseline, run it BEFORE committing: any commit in ops-audit after the baseline commit is a FAIL."""
+With a baseline, run it BEFORE committing: any commit in ops-audit after the baseline commit is a FAIL, and so is any push that was erased from main since."""
 import sys
 if not getattr(sys.flags, 'safe_path', False): del sys.path[0]  # nothing beside this script is trusted yet: a planted json.py must not load as json
 import base64, csv, hashlib, http.client, json, math, os, re, subprocess, time, urllib.error, urllib.request
 CODE = ['pub.pem', 'keys.json', 'login.js', 'login.html', 'runtime.js', 'tokens.css', 'build.py', 'newkeys.py', 'scan.py', 'd3.min.js']
 OUT = ['index.html', 'app.enc', 'data.enc']; bad, skip = [], []; LIVE = 'https://yasoo-a11.github.io/yasoo-sites/ops-audit'
+PUSHES = 'https://api.github.com/repos/yasoo-A11/yasoo-sites/activity?ref=main&per_page=100'
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 def ok(c, t): print('PASS' if c else 'FAIL', t); c or bad.append(t)
 def git(r, *a): return subprocess.run(['git', '-C', r, *a], capture_output=True, text=True, check=True).stdout
@@ -32,6 +33,15 @@ def live(repo):
     try: off = [LIVE + p for p, w in want.items() if get(LIVE + p) != w]
     except ConnectionError as e: skip.append('(the link was NOT checked)'); print('SKIP the published link did not answer:', e); return False
     ok(not off, f'the published link serves the files in HEAD {off}'); return not off
+def erased(repo, since):
+    # A login page swapped for an hour and then force-pushed back leaves HEAD and the link clean. GitHub's own push log still shows it, and push access cannot edit that log.
+    try:
+        with urllib.request.urlopen(PUSHES, timeout=30) as r: log = [(x['after'], x['activity_type'], x['timestamp']) for x in json.load(r)]
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError) as e: skip.append('(the push log was NOT checked)'); print('SKIP the GitHub push log did not answer:', e); return
+    mine = git(repo, 'rev-list', 'HEAD').split(); at = [i for i, x in enumerate(log) if x[0] == since]
+    if log and log[0][0] != mine[0]: skip.append('(GitHub has newer pushes: pull, then scan again)'); print('SKIP this clone is not the newest push'); return
+    off = [f'{t} {k} {a[:7]}' for a, k, t in log[:at[-1]] if k.startswith(('force', 'branch')) or a not in mine] if at else ['the baseline push is not in the log']
+    ok(not off, f'no push was erased from main since the baseline {off}')
 def main(repo, src, bl=None):
     d = f'{repo}/ops-audit'; rd = lambda f: open(f'{d}/{f}', encoding='utf8').read()
     names = sorted(os.path.relpath(os.path.join(a, f), d) for a, _, fs in os.walk(d) for f in fs if '__pycache__' not in a)
@@ -41,7 +51,7 @@ def main(repo, src, bl=None):
         # pub.pem is public, so whoever can push can seal a foreign app.enc or data.enc. Only the baseline commit vouches for the published files.
         q = lambda *a: subprocess.run(['git', '-C', repo, *a, '--', 'ops-audit'], capture_output=True, text=True)
         new, same = q('log', '--full-history', '--format=%h', b['head'] + '..HEAD'), q('diff', '--quiet', b['head'], 'HEAD')
-        ok(new.returncode == same.returncode == 0 and not new.stdout, f'published files are the ones in the baseline commit {new.stdout.split()}'); live(repo)
+        ok(new.returncode == same.returncode == 0 and not new.stdout, f'published files are the ones in the baseline commit {new.stdout.split()}'); live(repo); erased(repo, b['head'])
     for f in ('app.enc', 'data.enc'):
         x = open(f'{d}/{f}', 'rb').read(); n = len(x); e = -sum(c / n * math.log2(c / n) for c in (x.count(i) for i in range(256)) if c)
         ok(e > 7.99 and (n - 512 - 12 - 16) % (256 * 1024) == 0, f'{f} is sealed and padded (entropy {e:.4f})')
